@@ -4,3 +4,5 @@ dist
 
 .vercel
 .env*
+dist-itch
+itch-upload
