@@ -122,6 +122,9 @@ export const sfx = {
   chime: (n = 3) => { for (let i = 0; i < n; i++) [1, 2.76, 5.4].forEach((m, k) => tone(196 * m, { d: 2.2 - k * 0.6, peak: 0.22 / (k + 1), at: i * 1.1 })); },
   solve: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, { type: 'triangle', d: 0.6, peak: 0.12, at: i * 0.09 })),
   whisper: () => noise({ d: 1.4, freq: 1800, q: 2, peak: 0.08 }),
+  crackle: () => { for (let i = 0; i < 3; i++) noise({ d: 0.02 + Math.random() * 0.03, freq: 1500 + Math.random() * 2500, q: 2, peak: 0.08 + Math.random() * 0.1, at: Math.random() * 0.4 }); },
+  switchOn: () => { noise({ d: 0.04, freq: 1800, q: 5, peak: 0.4 }); tone(120, { type: 'sawtooth', d: 0.25, peak: 0.02, at: 0.03 }); },
+  scratch: () => noise({ d: 2.5, freq: 3000, q: 0.5, peak: 0.05, type: 'highpass' }),
 };
 
 // music box: a pentatonic set of bell-like notes for the five keys

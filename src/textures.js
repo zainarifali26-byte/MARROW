@@ -417,3 +417,159 @@ export function rugTexture() {
   grain(x, w, h, 30, 17);
   return tex(c);
 }
+
+// ---------- premium extras: normal maps and the Moth Archive textures
+
+// Builds a tangent-space normal map from a colour texture's brightness (sobel), for surface depth.
+export function normalFrom(colorTex, strength = 2.5) {
+  const src = colorTex.image;
+  const w = src.width, h = src.height;
+  const d = src.getContext('2d').getImageData(0, 0, w, h).data;
+  const [c, x] = canvas(w, h);
+  const out = x.createImageData(w, h);
+  const L = (px, py) => {
+    const i = (((py + h) % h) * w + ((px + w) % w)) * 4;
+    return (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114) / 255;
+  };
+  for (let py = 0; py < h; py++) {
+    for (let px = 0; px < w; px++) {
+      const dx = (L(px + 1, py) - L(px - 1, py)) * strength;
+      const dy = (L(px, py + 1) - L(px, py - 1)) * strength;
+      const len = Math.hypot(dx, dy, 1);
+      const i = (py * w + px) * 4;
+      out.data[i] = ((-dx / len) * 0.5 + 0.5) * 255;
+      out.data[i + 1] = ((dy / len) * 0.5 + 0.5) * 255;
+      out.data[i + 2] = ((1 / len) * 0.5 + 0.5) * 255;
+      out.data[i + 3] = 255;
+    }
+  }
+  x.putImageData(out, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = colorTex.wrapS;
+  t.wrapT = colorTex.wrapT;
+  t.repeat.copy(colorTex.repeat);
+  t.anisotropy = 4;
+  return t;
+}
+
+export function archiveWallpaperTexture() {
+  const S = 256;
+  const [c, x] = canvas(S, S);
+  x.fillStyle = '#3a1518';
+  x.fillRect(0, 0, S, S);
+  x.strokeStyle = 'rgba(214,170,96,0.30)';
+  x.lineWidth = 2;
+  // pinstripes and small moths
+  for (let i = 0; i < S; i += 32) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, S); x.stroke(); }
+  const moth = (cx, cy, s) => {
+    x.save(); x.translate(cx, cy); x.scale(s, s);
+    x.beginPath(); x.moveTo(0, -10); x.lineTo(0, 10); x.stroke();
+    [-1, 1].forEach((k) => { x.beginPath(); x.moveTo(0, -4); x.bezierCurveTo(k * 10, -16, k * 22, -8, k * 18, 2); x.bezierCurveTo(k * 14, 8, k * 4, 4, 0, 2); x.stroke(); });
+    x.restore();
+  };
+  moth(16, 64, 0.8); moth(48, 192, 0.8); moth(112, 32, 0.8); moth(144, 160, 0.8); moth(208, 96, 0.8); moth(240, 224, 0.8);
+  grain(x, S, S, 14, 31);
+  return tex(c, [6, 3]);
+}
+
+export function brickTexture() {
+  const w = 512, h = 512;
+  const [c, x] = canvas(w, h);
+  x.fillStyle = '#2a1d17';
+  x.fillRect(0, 0, w, h);
+  const r = rng(41);
+  const bh = 42, bw = 110;
+  for (let row = 0; row * bh < h; row++) {
+    const off = row % 2 ? bw / 2 : 0;
+    for (let col = -1; col * bw < w + bw; col++) {
+      const shade = 70 + r() * 50;
+      x.fillStyle = `rgb(${shade + 40},${shade * 0.55},${shade * 0.42})`;
+      x.fillRect(col * bw + off + 4, row * bh + 4, bw - 8, bh - 8);
+    }
+  }
+  grain(x, w, h, 30, 42);
+  return tex(c, [1.5, 1.5]);
+}
+
+export const TOWNS = [
+  { name: 'Ashgrove', x: 0.22, y: 0.3 },
+  { name: 'Wren Hollow', x: 0.5, y: 0.2 },
+  { name: 'Lantern Bay', x: 0.74, y: 0.62 },
+  { name: 'Marrow End', x: 0.36, y: 0.7 },
+  { name: 'Duskmere', x: 0.62, y: 0.4 },
+];
+export function mapTexture(revealed = false) {
+  const w = 640, h = 440;
+  const [c, x] = canvas(w, h);
+  const g = x.createRadialGradient(w / 2, h / 2, 50, w / 2, h / 2, w * 0.7);
+  g.addColorStop(0, '#e2d2ad');
+  g.addColorStop(1, '#a88c5c');
+  x.fillStyle = g;
+  x.fillRect(0, 0, w, h);
+  // coastline and sea
+  x.fillStyle = 'rgba(70,90,110,0.35)';
+  x.beginPath();
+  x.moveTo(w, 0); x.lineTo(w * 0.86, 0); x.bezierCurveTo(w * 0.78, h * 0.3, w * 0.92, h * 0.5, w * 0.8, h * 0.75); x.bezierCurveTo(w * 0.74, h * 0.9, w * 0.85, h, w * 0.9, h); x.lineTo(w, h);
+  x.fill();
+  x.strokeStyle = 'rgba(60,40,20,0.6)';
+  x.lineWidth = 2;
+  x.setLineDash([6, 6]);
+  x.beginPath(); x.moveTo(w * 0.22, h * 0.3); x.lineTo(w * 0.5, h * 0.2); x.lineTo(w * 0.62, h * 0.4); x.lineTo(w * 0.74, h * 0.62); x.moveTo(w * 0.62, h * 0.4); x.lineTo(w * 0.36, h * 0.7); x.stroke();
+  x.setLineDash([]);
+  x.font = 'italic 22px "Cormorant Garamond", Georgia, serif';
+  x.fillStyle = '#3a2614';
+  TOWNS.forEach((t) => {
+    x.beginPath(); x.arc(t.x * w, t.y * h, 5, 0, Math.PI * 2); x.fill();
+    x.fillText(t.name, t.x * w + 10, t.y * h - 8);
+  });
+  x.font = '600 34px "Cormorant Garamond", Georgia, serif';
+  x.fillText('The Northern Coast', 24, 44);
+  // compass
+  x.save(); x.translate(80, h - 80); x.strokeStyle = '#3a2614'; x.lineWidth = 2;
+  x.beginPath(); x.arc(0, 0, 34, 0, Math.PI * 2); x.stroke();
+  x.beginPath(); x.moveTo(0, -42); x.lineTo(7, 0); x.lineTo(0, 42); x.lineTo(-7, 0); x.closePath(); x.stroke();
+  x.restore();
+  if (revealed) {
+    const t = TOWNS[2];
+    const glow = x.createRadialGradient(t.x * w, t.y * h, 2, t.x * w, t.y * h, 60);
+    glow.addColorStop(0, 'rgba(255,240,170,0.95)');
+    glow.addColorStop(1, 'rgba(255,200,90,0)');
+    x.fillStyle = glow;
+    x.fillRect(0, 0, w, h);
+  }
+  grain(x, w, h, 18, 44);
+  return tex(c);
+}
+
+export function starChartTexture() {
+  const w = 512, h = 512;
+  const [c, x] = canvas(w, h);
+  x.fillStyle = '#0d1424';
+  x.fillRect(0, 0, w, h);
+  x.strokeStyle = 'rgba(214,180,100,0.55)';
+  x.lineWidth = 2;
+  x.beginPath(); x.arc(w / 2, h / 2, 220, 0, Math.PI * 2); x.stroke();
+  x.beginPath(); x.arc(w / 2, h / 2, 150, 0, Math.PI * 2); x.stroke();
+  const r = rng(51);
+  for (let i = 0; i < 120; i++) { x.fillStyle = `rgba(255,240,210,${0.3 + r() * 0.7})`; x.beginPath(); x.arc(w / 2 + (r() - 0.5) * 420, h / 2 + (r() - 0.5) * 420, r() * 2.2, 0, Math.PI * 2); x.fill(); }
+  x.fillStyle = 'rgba(214,180,100,0.9)';
+  x.font = '600 26px "Cormorant Garamond", Georgia, serif';
+  x.textAlign = 'center';
+  x.fillText('COELUM NOCTIS', w / 2, 40);
+  return tex(c);
+}
+
+export function recordLabelTexture() {
+  const S = 256;
+  const [c, x] = canvas(S, S);
+  x.fillStyle = '#0b0b0d';
+  x.fillRect(0, 0, S, S);
+  for (let r0 = 40; r0 < 128; r0 += 3) { x.strokeStyle = `rgba(255,255,255,${0.03 + (r0 % 9) * 0.004})`; x.beginPath(); x.arc(S / 2, S / 2, r0, 0, Math.PI * 2); x.stroke(); }
+  x.fillStyle = '#7a1f1c';
+  x.beginPath(); x.arc(S / 2, S / 2, 40, 0, Math.PI * 2); x.fill();
+  x.fillStyle = '#e6c77a';
+  x.font = '600 14px "Cormorant Garamond", Georgia, serif';
+  x.textAlign = 'center';
+  x.fillText('for E.', S / 2, S / 2 + 5);
+  return tex(c);
+}

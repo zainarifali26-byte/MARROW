@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>MARROW: The Clock Room</title>
-    <meta name="description" content="A dark, atmospheric point-and-click escape room in real-time 3D. Every clock stopped at 3:17. Find the way out of the clockmaker's study. Free, offline, no ads." />
+    <meta name="description" content="A dark, atmospheric point-and-click escape room in real-time 3D, in two rooms. Every clock stopped at 3:17. Find the way out of the clockmaker's house. Free, offline, no ads." />
     <meta name="theme-color" content="#07060a" />
     <meta property="og:title" content="MARROW: The Clock Room" />
     <meta property="og:description" content="A dark 3D escape-room mystery. Every clock stopped at 3:17." />
@@ -20,7 +20,7 @@
     <!-- title screen -->
     <section class="screen title" id="title" aria-labelledby="gameTitle">
       <div class="title-inner">
-        <p class="title-kicker">Chapter One</p>
+        <p class="title-kicker">A mystery in two rooms</p>
         <h1 id="gameTitle" class="title-logo">MARROW</h1>
         <p class="title-sub">The Clock Room</p>
         <nav class="title-menu" aria-label="Main menu">
@@ -37,6 +37,17 @@
     <section class="screen intro" id="intro" hidden aria-live="polite">
       <div class="intro-lines" id="introLines"></div>
       <button class="btn btn-gold" id="btnBegin" hidden>Begin</button>
+    </section>
+
+    <!-- part two card -->
+    <section class="screen intro chapter" id="chapter" hidden aria-labelledby="chapterTitle">
+      <div class="intro-lines">
+        <p class="title-kicker">Part Two</p>
+        <h2 class="chapter-title" id="chapterTitle">The Moth Archive</h2>
+        <p>The door swings shut behind you, and the lock turns by itself.</p>
+        <p>The air smells of camphor and old paper. Somewhere in the dark, glass glints.</p>
+      </div>
+      <button class="btn btn-gold" id="btnChapter">Go on</button>
     </section>
 
     <!-- in-game HUD -->
