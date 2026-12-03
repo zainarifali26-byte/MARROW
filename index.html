@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>MARROW: The Clock Room</title>
+    <meta name="description" content="A dark, atmospheric point-and-click escape room in real-time 3D. Every clock stopped at 3:17. Find the way out of the clockmaker's study. Free, offline, no ads." />
+    <meta name="theme-color" content="#07060a" />
+    <meta property="og:title" content="MARROW: The Clock Room" />
+    <meta property="og:description" content="A dark 3D escape-room mystery. Every clock stopped at 3:17." />
+    <meta property="og:image" content="/og.jpg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
+  </head>
+  <body>
+    <div id="stage" aria-hidden="true"></div>
+    <div class="vignette" aria-hidden="true"></div>
+
+    <!-- title screen -->
+    <section class="screen title" id="title" aria-labelledby="gameTitle">
+      <div class="title-inner">
+        <p class="title-kicker">Chapter One</p>
+        <h1 id="gameTitle" class="title-logo">MARROW</h1>
+        <p class="title-sub">The Clock Room</p>
+        <nav class="title-menu" aria-label="Main menu">
+          <button class="btn btn-gold" id="btnContinue" hidden>Continue</button>
+          <button class="btn btn-gold" id="btnNew">New game</button>
+          <button class="btn" id="btnAch">Achievements</button>
+          <button class="btn" id="btnSettings">Settings</button>
+        </nav>
+        <p class="title-foot">Best with sound. Tap or click to explore. Free and offline.</p>
+      </div>
+    </section>
+
+    <!-- intro text -->
+    <section class="screen intro" id="intro" hidden aria-live="polite">
+      <div class="intro-lines" id="introLines"></div>
+      <button class="btn btn-gold" id="btnBegin" hidden>Begin</button>
+    </section>
+
+    <!-- in-game HUD -->
+    <div class="hud" id="hud" hidden>
+      <div class="hud-top">
+        <button class="icon-btn" id="btnMenu" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></svg></button>
+        <p class="hud-wall" id="hudWall" aria-live="polite">North wall</p>
+        <div class="hud-right">
+          <button class="icon-btn" id="btnJournal" aria-label="Journal"><svg viewBox="0 0 24 24"><path d="M6 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM8 7h7M8 11h7" /></svg><span class="dot" id="journalDot" hidden></span></button>
+          <button class="icon-btn" id="btnHint" aria-label="Hint"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" /></svg></button>
+        </div>
+      </div>
+      <button class="turn turn-l" id="turnL" aria-label="Turn left"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></svg></button>
+      <button class="turn turn-r" id="turnR" aria-label="Turn right"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" /></svg></button>
+      <button class="back" id="btnBack" hidden aria-label="Step back"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7" /></svg><span>Step back</span></button>
+      <p class="subtitle" id="subtitle" role="status" aria-live="polite"></p>
+      <div class="inv-wrap">
+        <ul class="inventory" id="inventory" aria-label="Inventory"></ul>
+        <button class="btn btn-small" id="btnInspect" hidden>Inspect</button>
+      </div>
+    </div>
+
+    <!-- panels (close-ups, puzzles, menus) -->
+    <div class="panel-layer" id="panelLayer" hidden>
+      <div class="panel" id="panel" role="dialog" aria-modal="true" aria-labelledby="panelTitle" tabindex="-1">
+        <button class="icon-btn panel-close" id="panelClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+        <h2 class="panel-title" id="panelTitle"></h2>
+        <div class="panel-body" id="panelBody"></div>
+      </div>
+    </div>
+
+    <!-- toast for achievements -->
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+    <!-- ending -->
+    <section class="screen ending" id="ending" hidden aria-labelledby="endTitle">
+      <div class="ending-inner">
+        <p class="title-kicker" id="endKicker">The end of Chapter One</p>
+        <h2 class="end-title" id="endTitle"></h2>
+        <div class="end-text" id="endText"></div>
+        <dl class="end-stats" id="endStats"></dl>
+        <div class="title-menu">
+          <button class="btn btn-gold" id="btnAgain">Play again</button>
+          <button class="btn" id="btnEndAch">Achievements</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="fade" id="fade" aria-hidden="true"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
