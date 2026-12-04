@@ -3,10 +3,6 @@ import '@fontsource/cormorant-garamond/500-italic.css';
 import '@fontsource/cormorant-garamond/600.css';
 import './style.css';
 import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { buildRoom } from './scene.js';
 import { buildArchive, ORIGIN2 } from './scene2.js';
 import * as T from './textures.js';
@@ -22,10 +18,11 @@ const saveSettings = () => { try { localStorage.setItem(SETTINGS, JSON.stringify
 setVolumes(settings.music, settings.sfx);
 const reduced = () => settings.reduced || matchMedia('(prefers-reduced-motion: reduce)').matches;
 const lowEnd = () => Math.min(screen.width, screen.height) < 700 || (navigator.hardwareConcurrency || 8) <= 4;
-const highQuality = () => settings.quality === 'high' || (settings.quality === 'auto' && !lowEnd());
+// "auto" starts sharp on computers and lighter on phones, then lowers the resolution by itself if frames get slow
+let dynScale = 1, weakGPU = false;
 const EASE = { out: 'cubic-bezier(.22,1,.36,1)', inout: 'cubic-bezier(.65,0,.35,1)', spring: 'cubic-bezier(.34,1.56,.64,1)', in: 'cubic-bezier(.55,0,1,.45)' };
 const anim = (el, kf, o) => (reduced() ? null : el.animate(kf, o));
-const EXPOSURE = 1.6;
+const EXPOSURE = 1.05;
 
 // ---------- views (zoom targets are in each room's local coordinates)
 const WALLS = ['N', 'E', 'S', 'W'];
@@ -59,7 +56,8 @@ const ZOOMS = {
 };
 const ORIGINS = { 1: new THREE.Vector3(0, 0, 0), 2: ORIGIN2 };
 
-let renderer, composer, bloom, camera, scene, room1, room2, P1, P2, game;
+let renderer, camera, scene, room1, room2, P1, P2, game;
+let shadowDirty = true; // shadows are only redrawn when something in the room changes
 let room = 1, view = 'N', wall = 'N', mode = 'title', busy = false, panelOpen = false, tw = null, pickedBook = null, recordPlaying = 0;
 let lastTap = { x: innerWidth / 2, y: innerHeight / 2 };
 const anims = new Set();
@@ -116,7 +114,8 @@ function setRoom(r) {
   room = r;
   room1.visible = r === 1;
   room2.visible = r === 2;
-  scene.background.set(r === 1 ? '#05060a' : '#06040a');
+  scene.background.set(r === 1 ? '#e9e1d2' : '#eadfd2');
+  shadowDirty = true;
 }
 
 // ---------- picking
@@ -646,7 +645,7 @@ function settingsPanel() {
   const ql = h('label', 'setting');
   ql.append(document.createTextNode('Graphics'));
   const sel = h('select', 'select');
-  [['auto', 'Automatic'], ['high', 'High (glow and full detail)'], ['balanced', 'Balanced (faster on phones)']].forEach(([v, t]) => { const o = h('option', null, t); o.value = v; o.selected = settings.quality === v; sel.append(o); });
+  [['auto', 'Automatic'], ['high', 'High (sharpest picture)'], ['balanced', 'Balanced (faster on phones)']].forEach(([v, t]) => { const o = h('option', null, t); o.value = v; o.selected = settings.quality === v; sel.append(o); });
   sel.onchange = () => { settings.quality = sel.value; saveSettings(); applyQuality(); };
   ql.append(sel);
   wrap.append(ql);
@@ -703,6 +702,7 @@ function fadeGlow(mat, target) { mat.userData.target = target; if (!fades.includ
 let candleBase = 0, clockRunning = false, mapRevealed = false;
 function sync(st) {
   const f = st.flags;
+  shadowDirty = true;
   // room 1
   P1.candleFlame.visible = !!f.candleLit;
   candleBase = f.candleLit ? 5.5 : 0;
@@ -732,7 +732,7 @@ function sync(st) {
   // room 2
   P2.lamps.forEach((l, i) => { const on = st.lights[i]; fadeLight(l.light, on ? l.light.userData.base : 0); l.glows.forEach((g) => fadeGlow(g.material, on ? 2.2 : 0)); });
   P2.toggles.forEach((t, i) => ease(t, { rx: st.lights[i] ? -0.5 : 0.5 }));
-  fadeLight(P2.hemi, f.lightsSolved ? 0.6 : 0.32);
+  fadeLight(P2.hemi, f.lightsSolved ? 1.85 : 1.5);
   P2.indicator.material.color.set(f.lightsSolved ? '#5aff8a' : '#ff5a3a');
   P2.flames.visible = !!f.fireLit;
   fadeLight(P2.fireLight, f.fireLit ? 6 : 0);
@@ -776,13 +776,13 @@ function leaveChapterCard() {
   $('fade').classList.remove('on');
   busy = false;
   sfx.whisper();
-  say('The door locks behind you. It is dark here, but a small red light glows on the east wall.', 6000);
+  say('The door locks behind you. The lamps here are all dark, but a small red light glows on the east wall.', 6000);
 }
 function ending(kind, st) {
   busy = true;
   clockTicking(false);
   setView('bookcase');
-  setTimeout(() => { sfx.creak(); ease(P2.bookcasePivot, { ry: Math.PI / 2 + 1.25 }); fadeLight(P2.passageGlow, 4); }, 900);
+  setTimeout(() => { sfx.creak(); ease(P2.bookcasePivot, { ry: Math.PI / 2 + 1.25 }); fadeGlow(P2.passageMat, 0.9); }, 900);
   setTimeout(() => { $('fade').classList.add('on'); sfx.whisper(); }, 3600);
   setTimeout(() => showEnding(kind, st), 5400);
 }
@@ -838,7 +838,7 @@ function startPlay() {
   goTo('N', true);
   sync(game.state);
   clockTicking(!!game.state.flags.gearPlaced && room === 1);
-  $('btnMenu').focus();
+  $('btnMenu').focus({ focusVisible: false }); // keyboard users start on the menu; no ring for mouse and touch
 }
 function intro() {
   $('title').hidden = true;
@@ -859,42 +859,101 @@ function intro() {
 // ---------- graphics quality and brightness
 function applyBrightness() { renderer.toneMappingExposure = EXPOSURE * settings.brightness; }
 function applyQuality() {
-  const hi = highQuality();
-  renderer.setPixelRatio(Math.min(devicePixelRatio, hi ? 1.75 : 1.25));
+  const auto = settings.quality === 'auto';
+  const phone = settings.quality === 'balanced' || (auto && lowEnd());
+  // laptop graphics chips (Intel and similar) get a 1:1 picture; phones are small, so 1.5x still looks sharp
+  const maxPR = settings.quality === 'high' ? 2 : phone ? 1.25 : auto && weakGPU ? 1 : 1.5;
+  renderer.setPixelRatio(Math.max(0.75, Math.min(devicePixelRatio, maxPR) * dynScale));
   renderer.setSize(innerWidth, innerHeight);
-  if (composer) { composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(innerWidth, innerHeight); }
-  [P1.dust, P2.dust].forEach((d) => (d.visible = hi || !reduced()));
+  const map = phone || (auto && weakGPU) ? 1024 : 2048;
+  [P1.sun, P2.sun].forEach((sun) => {
+    if (sun.shadow.mapSize.x === map) return;
+    sun.shadow.mapSize.set(map, map);
+    sun.shadow.map?.dispose();
+    sun.shadow.map = null;
+  });
+  shadowDirty = true;
+  [P1.dust, P2.dust].forEach((d) => (d.visible = !reduced()));
+}
+// Watches the real frame time and lowers the quality step by step if the device is struggling.
+const perf = { n: 0, sum: 0, slow: 0, fast: 0 };
+function watchFrames(dt) {
+  if (settings.quality !== 'auto' || document.hidden || dt > 0.25) return; // ignore pauses and hitches
+  perf.n++; perf.sum += dt;
+  if (perf.n < 45) return;
+  const avg = (perf.sum / perf.n) * 1000;
+  perf.n = perf.sum = 0;
+  if (avg > 26) { perf.slow++; perf.fast = 0; } else if (avg < 18) { perf.fast++; perf.slow = 0; } else { perf.slow = perf.fast = 0; }
+  if (perf.slow >= 1) {
+    perf.slow = 0;
+    if (dynScale <= 0.55) return;
+    dynScale = Math.max(0.55, dynScale - 0.15);
+    applyQuality();
+  } else if (perf.fast >= 3 && dynScale < 1) {
+    perf.fast = 0;
+    dynScale = Math.min(1, dynScale + 0.1);
+    applyQuality();
+  }
 }
 
 // ---------- boot
+const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+function setLoad(p, text) {
+  const bar = $('loadBar');
+  if (bar) bar.style.transform = `scaleX(${p})`;
+  if (text && $('loadText')) $('loadText').textContent = text;
+}
+function hideLoader() {
+  const el = $('loader');
+  if (!el) return;
+  const a = anim(el, [{ opacity: 1 }, { opacity: 0 }], { duration: 500, easing: EASE.out });
+  if (a) a.onfinish = () => el.remove(); else el.remove();
+}
 async function boot() {
   try {
     await Promise.race([Promise.all(['600 40px "Cormorant Garamond"', 'italic 30px "Cormorant Garamond"', '28px "Cormorant Garamond"'].map((f) => document.fonts.load(f))), new Promise((r) => setTimeout(r, 1800))]);
   } catch { /* fall back to Georgia */ }
+  setLoad(0.1, 'Painting the walls');
+  await nextFrame();
   renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  try {
+    const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info');
+    weakGPU = /intel|uhd|hd graphics|iris|mali|adreno|powervr|swiftshader|llvmpipe|basic render/i.test(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '');
+  } catch { /* unknown graphics chip: treat as normal */ }
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   applyBrightness();
   $('stage').append(renderer.domElement);
   camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.05, 30);
+  T.setTextureScale(lowEnd() ? 0.5 : 1);
   const r1 = buildRoom(renderer);
   scene = r1.scene;
   room1 = r1.root;
   P1 = r1.parts;
+  setLoad(0.35, 'Opening the archive');
+  await nextFrame();
   const r2 = buildArchive(scene);
   room2 = r2.root;
   P2 = r2.parts;
-  composer = new EffectComposer(renderer);
-  composer.addPass(new RenderPass(scene, camera));
-  bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.42, 0.55, 0.86);
-  composer.addPass(bloom);
-  composer.addPass(new OutputPass());
+  room2.visible = false;
+  T.setTextureScale(1); // pages shown up close in panels stay sharp
+  setLoad(0.55, 'Lighting the lamps');
+  await nextFrame();
   applyQuality();
+  goTo('N', true);
+  // Compile every material of both rooms now, behind the loading screen, instead of freezing the
+  // first frames (and again on entering the second room). Both rooms share one light setup.
+  try { await renderer.compileAsync(scene, camera); } catch { renderer.compile(scene, camera); }
+  setLoad(0.85, 'Winding the clocks');
+  await nextFrame();
+  renderer.shadowMap.needsUpdate = true;
+  renderer.render(scene, camera); // first frame: the shadow map shader and texture uploads
+  setLoad(1, 'Ready');
   const resize = () => {
     renderer.setSize(innerWidth, innerHeight);
-    composer.setSize(innerWidth, innerHeight);
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
     goTo(view || 'N', true);
@@ -920,7 +979,7 @@ async function boot() {
   sync(game.state);
   if (import.meta.env.DEV) {
     window.__m = {
-      game, setView, startPlay, setRoom, P1, P2,
+      game, setView, startPlay, setRoom, P1, P2, renderer, scene, camera, get anims() { return anims.size; },
       get parts() { return room === 1 ? P1 : P2; },
       pickAt(x, y) { const r = pick(x, y); return r && { hit: r.hit, zoom: r.zoom }; },
       screenOfHit(hit) { let found = null; scene.traverse((o) => { if (!found && o.isMesh && o.userData.hit === hit && visibleChain(o)) found = o; }); return found ? this.screenOf(found) : null; },
@@ -978,12 +1037,14 @@ async function boot() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); });
 
   toTitle();
+  hideLoader();
 
   // render loop
   let last = performance.now(), crackleAt = 0;
   renderer.setAnimationLoop((now) => {
     const raw = Math.max(0, (now - last) / 1000); // never negative on the first frame
     last = now;
+    watchFrames(raw);
     const t = now / 1000;
     if (mode === 'play') game.tick(Math.min(1, raw));
     if (tw) {
@@ -1019,7 +1080,7 @@ async function boot() {
         P1.candleLight.intensity = candleBase * fl;
         P1.candleFlame.scale.set(1 + (fl - 0.9) * 0.6, 2.1 * fl, 1);
       } else P1.candleLight.intensity = 0;
-      P1.lamp.intensity = 6.5 + Math.sin(t * 2.1) * 0.25;
+      P1.lamp.intensity = 5 + Math.sin(t * 2.1) * 0.2;
       if (clockRunning) P1.pendulum.rotation.z = reduced() ? 0 : Math.sin(t * Math.PI) * 0.11;
       if (P1.doorSeal.visible && !reduced()) P1.doorSeal.userData.wings.forEach((w, i) => (w.rotation.y = (i ? -1 : 1) * Math.sin(t * 2) * 0.25));
     } else {
@@ -1044,7 +1105,9 @@ async function boot() {
       }
       a.needsUpdate = true;
     }
-    if (highQuality()) composer.render(); else renderer.render(scene, camera);
+    renderer.shadowMap.needsUpdate = shadowDirty || anims.size > 0;
+    shadowDirty = false;
+    renderer.render(scene, camera);
   });
 }
 boot();

@@ -1,13 +1,16 @@
-// The Clock Room: built from simple shapes with physically based materials, warm candle light,
-// cold moonlight through the window and soft shadows. Interactive parts carry userData.hit
+// The Clock Room: built from simple shapes with physically based materials, bright afternoon
+// daylight through the window, warm lamps and soft shadows. Interactive parts carry userData.hit
 // (the action) and userData.zoom (the close-up view they belong to).
 import * as THREE from 'three';
 import * as T from './textures.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export const ROOM = { w: 6, h: 3.2, d: 6 };
 export const SEASON_COLORS = { spring: '#3f6b3a', summer: '#b8902e', autumn: '#8e2f1f', winter: '#2f4d7a' };
 
 const std = (o) => new THREE.MeshStandardMaterial(o);
+// matte surfaces (walls, ceiling, paper, cloth) use the cheaper Lambert shader: they cover most of the screen
+const lam = (o) => new THREE.MeshLambertMaterial(o);
 function mesh(geo, mat, { cast = true, receive = true } = {}) {
   const m = new THREE.Mesh(geo, mat);
   m.castShadow = cast;
@@ -24,26 +27,27 @@ function tag(obj, hit, zoom) {
 
 export function buildRoom(renderer) {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#05060a');
-  scene.fog = new THREE.Fog('#07080c', 6, 14);
+  scene.background = new THREE.Color('#e9e1d2');
+  scene.fog = new THREE.Fog('#eee5d6', 12, 26);
   const parts = {};
   const root = new THREE.Group();
   scene.add(root);
 
   // ---- materials
   const M = {
-    floor: withNormal(new THREE.MeshPhysicalMaterial({ map: T.woodTexture({ base: '#5a3820', dark: '#24150b', planks: 8, repeat: [3, 3] }), roughness: 0.5, clearcoat: 0.35, clearcoatRoughness: 0.4 }), 2.2),
-    wall: withNormal(std({ map: T.wallpaperTexture(), roughness: 0.85 }), 1.6),
-    wainscot: withNormal(std({ map: T.woodTexture({ base: '#4a2c19', dark: '#1d1009', planks: 10, repeat: [4, 1], seed: 8 }), roughness: 0.5 }), 2),
-    trim: std({ color: '#2a170c', roughness: 0.5 }),
-    darkWood: withNormal(new THREE.MeshPhysicalMaterial({ map: T.woodTexture({ base: '#5a3219', dark: '#1e0f07', planks: 3, seed: 12 }), roughness: 0.42, clearcoat: 0.7, clearcoatRoughness: 0.28 }), 1.8),
-    ceiling: std({ color: '#141210', roughness: 1 }),
+    floor: withNormal(std({ map: T.woodTexture({ base: '#b0814f', dark: '#6e4a2a', planks: 8, repeat: [3, 3] }), roughness: 0.42 }), 2.2),
+    wall: lam({ map: T.wallpaperTexture() }),
+    wainscot: lam({ map: T.woodTexture({ base: '#9a6a42', dark: '#5a3a20', planks: 10, repeat: [4, 1], seed: 8 }) }),
+    trim: std({ color: '#6b4528', roughness: 0.5 }),
+    darkWood: withNormal(std({ map: T.woodTexture({ base: '#8a5530', dark: '#45240f', planks: 3, seed: 12 }), roughness: 0.32 }), 1.8),
+    ceiling: lam({ color: '#f1eadc' }),
     brass: std({ color: '#b48a3c', roughness: 0.32, metalness: 0.9 }),
-    iron: std({ color: '#2b2b2e', roughness: 0.4, metalness: 0.8 }),
-    glass: new THREE.MeshPhysicalMaterial({ color: '#9fb3c8', roughness: 0.05, transmission: 0.6, transparent: true, opacity: 0.25, thickness: 0.02 }),
+    iron: std({ color: '#4a4a50', roughness: 0.4, metalness: 0.8 }),
+    // plain see-through glass (no transmission pass: that would render the whole room a second time every frame)
+    glass: std({ color: '#cfe0ee', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false }),
     wax: std({ color: '#e8dcc0', roughness: 0.6 }),
-    paper: std({ map: T.paperTexture([]), roughness: 0.95 }),
-    cloth: std({ map: T.fabricTexture('#4a3e33'), roughness: 0.95 }),
+    paper: lam({ map: T.paperTexture([]) }),
+    cloth: lam({ map: T.fabricTexture('#6e5d4c') }),
   };
 
   // ---- shell
@@ -51,7 +55,7 @@ export function buildRoom(renderer) {
   const floor = mesh(new THREE.PlaneGeometry(w, d), M.floor, { cast: false });
   floor.rotation.x = -Math.PI / 2;
   root.add(floor);
-  const ceil = mesh(new THREE.PlaneGeometry(w, d), M.ceiling, { cast: false });
+  const ceil = mesh(new THREE.PlaneGeometry(w, d), M.ceiling, { cast: false, receive: false });
   ceil.rotation.x = Math.PI / 2;
   ceil.position.y = h;
   root.add(ceil);
@@ -70,9 +74,10 @@ export function buildRoom(renderer) {
     const g = new THREE.Group();
     g.position.set(x, 0, z);
     g.rotation.y = ry;
-    const paper = mesh(new THREE.PlaneGeometry(w, h), M.wall, { cast: false });
+    // walls skip sun shadows: the sun lights the floor, and shadow lookups on every wall pixel are costly
+    const paper = mesh(new THREE.PlaneGeometry(w, h), M.wall, { cast: false, receive: false });
     paper.position.y = h / 2;
-    const wain = mesh(new THREE.BoxGeometry(w, 0.95, 0.04), M.wainscot, { cast: false });
+    const wain = mesh(new THREE.BoxGeometry(w, 0.95, 0.04), M.wainscot, { cast: false, receive: false });
     wain.position.set(0, 0.475, 0.02);
     const rail = mesh(new THREE.BoxGeometry(w, 0.06, 0.07), M.trim);
     rail.position.set(0, 0.97, 0.035);
@@ -83,31 +88,21 @@ export function buildRoom(renderer) {
     g.add(paper, wain, rail, skirting, crown);
     root.add(g);
   });
-  const rug = mesh(new THREE.PlaneGeometry(2.6, 1.8), std({ map: T.rugTexture(), roughness: 1 }), { cast: false });
+  const rug = mesh(new THREE.PlaneGeometry(2.6, 1.8), lam({ map: T.rugTexture() }), { cast: false });
   rug.rotation.x = -Math.PI / 2;
   rug.position.set(0, 0.005, 0.2);
   root.add(rug);
 
-  // ---- lights
-  root.add(new THREE.HemisphereLight('#7c8aa8', '#2a1a0e', 0.55));
-  // moonlight only comes in through the window: a soft spotlight from outside, aimed into the room
-  const moon = new THREE.SpotLight('#a9bdf0', 28, 14, 0.42, 0.6, 1);
-  moon.position.set(-5.2, 3.0, -0.6);
-  moon.target.position.set(1.2, 0.2, -0.3);
-  moon.castShadow = true;
-  moon.shadow.mapSize.set(1024, 1024);
-  moon.shadow.bias = -0.0008;
-  root.add(moon, moon.target);
-  // a faint cold fill so the far corners are never pure black
-  const fill = new THREE.PointLight('#8796b8', 2.2, 7, 2);
-  fill.position.set(-0.4, 2.3, 2.1);
-  root.add(fill);
-  // a dim oil lamp glow near the ceiling so the room is readable before the candle is lit
-  const lamp = new THREE.PointLight('#ffb36b', 7, 9, 2);
+  // ---- lights. Both rooms use the same set of lights (1 sky, 1 sun with shadows, POINT_LIGHTS lamps
+  // without shadows), so the GPU compiles every material once and switching rooms never stalls.
+  const hemi = new THREE.HemisphereLight('#fff5e4', '#a08262', 1.9);
+  root.add(hemi);
+  parts.hemi = hemi;
+  // afternoon sun through the west window: the only light that casts shadows
+  parts.sun = sunlight(root, new THREE.Vector3(-7, 5.2, -1.4), new THREE.Vector3(1.2, 0, 0.2), 3.4);
+  // the ceiling lamp
+  const lamp = new THREE.PointLight('#ffd9a8', 5, 10, 2);
   lamp.position.set(0, 2.7, 0.4);
-  lamp.castShadow = true;
-  lamp.shadow.mapSize.set(512, 512);
-  lamp.shadow.bias = -0.002;
   root.add(lamp);
   parts.lamp = lamp;
 
@@ -142,7 +137,7 @@ export function buildRoom(renderer) {
   // pendulum window and pendulum
   const glassWin = mesh(new THREE.PlaneGeometry(0.4, 1.0), M.glass, { cast: false });
   glassWin.position.set(0, 1.1, 0.232);
-  const backDark = std({ color: '#0d0907', roughness: 1 });
+  const backDark = std({ color: '#4a3424', roughness: 1 });
   const pendBack = mesh(new THREE.PlaneGeometry(0.4, 1.0), backDark, { cast: false });
   pendBack.position.set(0, 1.1, 0.2112);
   const recess = mesh(new THREE.PlaneGeometry(0.4, 0.34), backDark, { cast: false });
@@ -155,6 +150,7 @@ export function buildRoom(renderer) {
   bob.rotation.x = Math.PI / 2;
   bob.position.y = -0.72;
   pendulum.add(rod, bob);
+  pendulum.traverse((o) => (o.castShadow = false)); // it swings all the time; shadows are only redrawn when something moves
   // the small door at the bottom of the case (opens when the right time is set)
   const pDoor = new THREE.Group();
   pDoor.position.set(-0.2, 0.35, 0.24);
@@ -242,9 +238,6 @@ export function buildRoom(renderer) {
   flame.visible = false;
   const candleLight = new THREE.PointLight('#ffae55', 0, 5, 2);
   candleLight.position.set(0, 0.36, 0);
-  candleLight.castShadow = true;
-  candleLight.shadow.mapSize.set(512, 512);
-  candleLight.shadow.bias = -0.002;
   candle.add(dish, stick, wick, flame, candleLight);
   tag(candle, 'candle', 'desk');
   // letter
@@ -260,7 +253,7 @@ export function buildRoom(renderer) {
   root.add(desk);
   Object.assign(parts, { drawer, candleFlame: flame, candleLight, magnifier, crank, letter });
 
-  const calendar = mesh(new THREE.PlaneGeometry(0.42, 0.52), std({ map: T.calendarTexture(), roughness: 0.95 }), { cast: false });
+  const calendar = mesh(new THREE.PlaneGeometry(0.42, 0.52), lam({ map: T.calendarTexture() }), { cast: false });
   calendar.position.set(2.985, 1.8, -0.95);
   calendar.rotation.y = -Math.PI / 2;
   tag(calendar, 'calendar', 'calendar');
@@ -294,8 +287,8 @@ export function buildRoom(renderer) {
     f.position.set(x, y, 2.95);
     doorFrame.add(f);
   });
-  // darkness beyond the door
-  const beyond = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 2.15), new THREE.MeshBasicMaterial({ color: '#000' }));
+  // the dim passage beyond the door
+  const beyond = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 2.15), new THREE.MeshBasicMaterial({ color: '#3a2a1e' }));
   beyond.position.set(0.6, 1.075, 2.957);
   beyond.rotation.y = Math.PI;
   tag(doorPivot, 'door', 'door');
@@ -336,7 +329,7 @@ export function buildRoom(renderer) {
   });
   // pocket flap on the hip, and the red lining peeking out along the front opening
   const pocket = new THREE.Group();
-  const flap = mesh(new THREE.BoxGeometry(0.17, 0.065, 0.025), std({ map: T.fabricTexture('#3b3129'), roughness: 1 }));
+  const flap = mesh(new THREE.BoxGeometry(0.17, 0.065, 0.025), lam({ map: T.fabricTexture('#6a5848') }));
   const welt = mesh(new THREE.BoxGeometry(0.17, 0.008, 0.03), std({ color: '#1a1410', roughness: 1 }));
   welt.position.y = 0.034;
   pocket.add(flap, welt);
@@ -423,20 +416,20 @@ export function buildRoom(renderer) {
   back.position.set(0, 1.05, -0.17);
   shelf.add(back);
   // filler books
-  const fillColors = ['#3b2a20', '#2a2f26', '#4a2522', '#26303a', '#3e3424', '#2b2226'];
+  const fillColors = ['#7a4a30', '#4f6248', '#8a3f36', '#3f5670', '#8a7040', '#5a3f4a'];
+  const fill = [];
   [0.12, 0.64, 1.68].forEach((y, row) => {
     let x = -0.55;
     let i = row * 3;
     while (x < 0.5) {
       const bw = 0.04 + ((i * 37) % 5) * 0.008;
       const bh = 0.32 + ((i * 53) % 7) * 0.02;
-      const b = mesh(new THREE.BoxGeometry(bw, bh, 0.24), std({ map: T.spineTexture(fillColors[i % fillColors.length]), roughness: 0.7 }));
-      b.position.set(x + bw / 2, y + 0.02 + bh / 2, 0.02);
-      shelf.add(b);
+      fill.push({ w: bw, h: bh, x: x + bw / 2, y: y + 0.02 + bh / 2, c: fillColors[i % fillColors.length] });
       x += bw + 0.006;
       i++;
     }
   });
+  fillerBooks(shelf, fill);
   // the four season books (the puzzle) on the middle shelf
   const seasonBooks = {};
   const titles = { spring: 'VER', summer: 'AESTAS', autumn: 'AUTUMNUS', winter: 'HIEMS' };
@@ -479,11 +472,8 @@ export function buildRoom(renderer) {
     shade.position.set(0, 0.06, 0.18);
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.03, 12, 12), new THREE.MeshBasicMaterial({ color: '#fff1cf' }));
     bulb.position.set(0, 0.04, 0.18);
-    const light = new THREE.PointLight('#ffc27a', 5.5, 7, 2);
-    light.position.set(0, 0.02, 0.25);
-    light.castShadow = i === 0;
-    if (i === 0) { light.shadow.mapSize.set(512, 512); light.shadow.bias = -0.002; }
-    g.add(plate, arm, shade, bulb, light);
+    const light = glowLamp(g, { color: '#ffc27a', max: 5.5, size: 1.5, pos: [0, -0.05, 0.012] });
+    g.add(plate, arm, shade, bulb);
     root.add(g);
     parts.sconces.push({ light, shade, bulb });
   });
@@ -499,7 +489,7 @@ export function buildRoom(renderer) {
   parts.switchToggle = toggle;
 
   // ---------- diary pages (collectible artifacts) hidden around the room
-  const pageMat = std({ map: T.paperTexture(['~~~~~~~~~~', '~~~~~~~~', '~~~~~~~~~'], { w: 256, h: 340, font: 'italic 34px Georgia, serif' }), roughness: 1, side: THREE.DoubleSide });
+  const pageMat = lam({ map: T.paperTexture(['~~~~~~~~~~', '~~~~~~~~', '~~~~~~~~~'], { w: 256, h: 340, font: 'italic 34px Georgia, serif' }), side: THREE.DoubleSide });
   const pageDefs = {
     page1: { pos: [2.42, 0.834, 0.62], rot: [-Math.PI / 2, 0, 0.6], zoom: 'desk' },
     page2: { pos: [1.45, 1.3, -2.926], rot: [0, 0, -0.25], zoom: 'portrait' },
@@ -524,8 +514,9 @@ export function buildRoom(renderer) {
     b.position.set(x, 0.004, z);
     root.add(b);
   });
-  const beam = moonbeam(new THREE.Vector3(-2.95, 1.7, -0.6), new THREE.Vector3(-1.55, 0, -0.45), 0.5, 0.72);
+  const beam = moonbeam(new THREE.Vector3(-2.95, 1.7, -0.6), new THREE.Vector3(-1.55, 0, -0.45), 0.5, 0.72, '#fff0c8');
   root.add(beam);
+  padPointLights(root);
   parts.dust = dustMotes(260, { x: [-2.8, 2.8], y: [0.2, 2.9], z: [-2.8, 2.8] });
   root.add(parts.dust);
   return { scene, parts, root };
@@ -533,6 +524,63 @@ export function buildRoom(renderer) {
 
 
 // ---------- shared helpers for both rooms
+export const POINT_LIGHTS = 2; // every point light costs on every pixel, so wall lamps use glowLamp instead
+// A directional "sun" with one soft shadow map that covers the whole room.
+export function sunlight(root, from, to, intensity) {
+  const sun = new THREE.DirectionalLight('#ffeccc', intensity);
+  sun.position.copy(from);
+  sun.target.position.copy(to);
+  sun.castShadow = true;
+  const cam = sun.shadow.camera;
+  cam.left = -5; cam.right = 5; cam.top = 5; cam.bottom = -5; cam.near = 0.5; cam.far = 20;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.025;
+  sun.shadow.radius = 3;
+  root.add(sun, sun.target);
+  return sun;
+}
+// A wall or desk lamp that looks lit without a real light: a soft warm pool of light drawn on the
+// surface behind it. It behaves like a light (intensity 0..max), so lamps fade in and out the same way.
+let glowTex = null;
+function glowTexture() {
+  if (glowTex) return glowTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const x = c.getContext('2d');
+  const g = x.createRadialGradient(64, 64, 2, 64, 64, 64);
+  g.addColorStop(0, 'rgba(255,255,255,0.9)');
+  g.addColorStop(0.3, 'rgba(255,255,255,0.35)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = g;
+  x.fillRect(0, 0, 128, 128);
+  glowTex = new THREE.CanvasTexture(c);
+  return glowTex;
+}
+class GlowLight {
+  constructor(m, max) { this.isLight = true; this.userData = {}; this.mesh = m; this.max = max; this.level = 0; this.intensity = max; }
+  get intensity() { return this.level; }
+  set intensity(v) { this.level = v; this.mesh.material.opacity = 0.5 * Math.min(1, v / this.max); this.mesh.visible = v > 0.01; }
+}
+export function glowLamp(parent, { color, max, size = 1.2, pos = [0, 0, 0.012], rot = [0, 0, 0] }) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ color, map: glowTexture(), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+  m.position.set(...pos);
+  m.rotation.set(...rot);
+  m.userData.beam = true; // taps go through it
+  parent.add(m);
+  return new GlowLight(m, max);
+}
+// Adds switched-off lamps until the room has exactly POINT_LIGHTS point lights, so both rooms share shaders.
+export function padPointLights(root) {
+  let n = 0;
+  root.traverse((o) => { if (o.isPointLight) n++; });
+  if (n > POINT_LIGHTS) throw new Error(`room has ${n} point lights, more than ${POINT_LIGHTS}`);
+  for (; n < POINT_LIGHTS; n++) {
+    const spare = new THREE.PointLight('#ffffff', 0, 1, 2);
+    spare.position.set(0, -5, 0);
+    root.add(spare);
+  }
+}
 export function withNormal(mat, strength = 2) {
   if (mat.map) mat.normalMap = T.normalFrom(mat.map, strength);
   mat.normalScale = new THREE.Vector2(0.6, 0.6);
@@ -587,7 +635,21 @@ export function dustMotes(n, box) {
   pts.userData.box = box;
   return pts;
 }
-export { mesh, tag, std };
+// Rows of plain books: one merged mesh per colour (a single draw call each) instead of one per book.
+export function fillerBooks(parent, books) {
+  const byColor = new Map();
+  books.forEach(({ w, h, x, y, c }) => {
+    const g = new THREE.BoxGeometry(w, h, 0.24);
+    g.translate(x, y, 0.02);
+    if (!byColor.has(c)) byColor.set(c, []);
+    byColor.get(c).push(g);
+  });
+  byColor.forEach((geos, c) => {
+    parent.add(mesh(mergeGeometries(geos), lam({ map: T.spineTexture(c) })));
+    geos.forEach((g) => g.dispose());
+  });
+}
+export { mesh, tag, std, lam };
 
 // ---------- small props
 function makeKey(mat) {

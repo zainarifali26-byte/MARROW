@@ -1,8 +1,9 @@
-// Part Two: The Moth Archive. Vesper's study of pinned moths, maps and stars. It starts dim:
-// the brass switch panel brings four lamps to life. Same conventions as scene.js.
+// Part Two: The Moth Archive. Vesper's study of pinned moths, maps and stars. Daylight comes in
+// through the round window; the brass switch panel brings four lamps to life. Same conventions as scene.js.
 import * as THREE from 'three';
 import * as T from './textures.js';
-import { mesh, tag, std, withNormal, blobTexture, moonbeam, dustMotes, makeMoth } from './scene.js';
+import { mesh, tag, std, lam, withNormal, blobTexture, moonbeam, dustMotes, makeMoth, sunlight, padPointLights, glowLamp, fillerBooks } from './scene.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export const ORIGIN2 = new THREE.Vector3(40, 0, 0);
 export const BEAM_TARGET = new THREE.Vector3(1.4 + (0.74 - 0.5) * 1.3, 1.7 + (0.5 - 0.62) * 0.9, -2.93);
@@ -14,23 +15,23 @@ export function buildArchive(scene) {
   const parts = {};
   const W = 6, H = 3.4, D = 6;
   const M = {
-    floor: withNormal(new THREE.MeshPhysicalMaterial({ map: T.woodTexture({ base: '#3d2414', dark: '#160b05', planks: 14, repeat: [4, 4], seed: 23 }), roughness: 0.45, clearcoat: 0.5, clearcoatRoughness: 0.3 }), 2),
-    wall: withNormal(std({ map: T.archiveWallpaperTexture(), roughness: 0.85 }), 1.4),
-    wainscot: withNormal(std({ map: T.woodTexture({ base: '#2e1a10', dark: '#120804', planks: 12, repeat: [4, 1], seed: 24 }), roughness: 0.45 }), 2),
-    trim: std({ color: '#1f120a', roughness: 0.45 }),
-    wood: withNormal(new THREE.MeshPhysicalMaterial({ map: T.woodTexture({ base: '#4b2a16', dark: '#1a0c05', planks: 3, seed: 25 }), roughness: 0.4, clearcoat: 0.75, clearcoatRoughness: 0.25 }), 1.8),
+    floor: withNormal(std({ map: T.woodTexture({ base: '#9a6a40', dark: '#5a3a1e', planks: 14, repeat: [4, 4], seed: 23 }), roughness: 0.4 }), 2),
+    wall: lam({ map: T.archiveWallpaperTexture() }),
+    wainscot: lam({ map: T.woodTexture({ base: '#7e5232', dark: '#45281a', planks: 12, repeat: [4, 1], seed: 24 }) }),
+    trim: std({ color: '#5e3a22', roughness: 0.45 }),
+    wood: withNormal(std({ map: T.woodTexture({ base: '#86512c', dark: '#40210c', planks: 3, seed: 25 }), roughness: 0.32 }), 1.8),
     brass: std({ color: '#b8903e', roughness: 0.3, metalness: 0.92 }),
     iron: std({ color: '#26262a', roughness: 0.42, metalness: 0.8 }),
-    glass: new THREE.MeshPhysicalMaterial({ color: '#c9d6e2', roughness: 0.04, transmission: 0.7, transparent: true, opacity: 0.22, thickness: 0.02 }),
-    brick: withNormal(std({ map: T.brickTexture(), roughness: 0.92 }), 3),
-    velvet: std({ color: '#2a0e10', roughness: 1 }),
-    black: std({ color: '#0c0b0c', roughness: 0.5, metalness: 0.3 }),
+    glass: std({ color: '#dde8f2', roughness: 0.04, metalness: 0.1, transparent: true, opacity: 0.2, depthWrite: false }),
+    brick: withNormal(lam({ map: T.brickTexture() }), 3),
+    velvet: lam({ color: '#7a2e32' }),
+    black: std({ color: '#2c2a2c', roughness: 0.5, metalness: 0.3 }),
   };
 
   // ---- shell
   const floor = mesh(new THREE.PlaneGeometry(W, D), M.floor, { cast: false });
   floor.rotation.x = -Math.PI / 2;
-  const ceil = mesh(new THREE.PlaneGeometry(W, D), std({ color: '#120d0b', roughness: 1 }), { cast: false });
+  const ceil = mesh(new THREE.PlaneGeometry(W, D), lam({ color: '#eee4d4' }), { cast: false, receive: false });
   ceil.rotation.x = Math.PI / 2;
   ceil.position.y = H;
   root.add(floor, ceil);
@@ -38,9 +39,9 @@ export function buildArchive(scene) {
     const g = new THREE.Group();
     g.position.set(x, 0, z);
     g.rotation.y = ry;
-    const paper = mesh(new THREE.PlaneGeometry(W, H), M.wall, { cast: false });
+    const paper = mesh(new THREE.PlaneGeometry(W, H), M.wall, { cast: false, receive: false });
     paper.position.y = H / 2;
-    const wain = mesh(new THREE.BoxGeometry(W, 1.0, 0.04), M.wainscot, { cast: false });
+    const wain = mesh(new THREE.BoxGeometry(W, 1.0, 0.04), M.wainscot, { cast: false, receive: false });
     wain.position.set(0, 0.5, 0.02);
     const rail = mesh(new THREE.BoxGeometry(W, 0.06, 0.07), M.trim, { cast: false });
     rail.position.set(0, 1.02, 0.035);
@@ -49,27 +50,16 @@ export function buildArchive(scene) {
     g.add(paper, wain, rail, crown);
     root.add(g);
   });
-  const rug = mesh(new THREE.CircleGeometry(1.4, 48), std({ map: T.rugTexture(), roughness: 1 }), { cast: false });
+  const rug = mesh(new THREE.CircleGeometry(1.4, 48), lam({ map: T.rugTexture() }), { cast: false });
   rug.rotation.x = -Math.PI / 2;
   rug.position.set(0, 0.005, 0.1);
   root.add(rug);
 
-  // ---- lights (dim until the switches are solved)
-  const hemi = new THREE.HemisphereLight('#7d6f8f', '#1c100a', 0.32);
+  // ---- lights: daylight from the start, lamps once the switches are solved (same set as room 1)
+  const hemi = new THREE.HemisphereLight('#fff3e2', '#9a7a5e', 1.5);
   root.add(hemi);
   parts.hemi = hemi;
-  // a soft warm fill so the south corners are never lost in the dark
-  const fill2 = new THREE.PointLight('#ffb27a', 2.6, 6, 2);
-  fill2.position.set(-0.6, 2.2, 1.7);
-  root.add(fill2);
-  const moon = new THREE.SpotLight('#a9bdf0', 18, 12, 0.36, 0.6, 1);
-  moon.position.set(-5, 2.6, -0.9);
-  moon.target.position.set(1, 0.2, -0.6);
-  moon.castShadow = true;
-  moon.shadow.mapSize.set(1024, 1024);
-  moon.shadow.bias = -0.0008;
-  root.add(moon, moon.target);
-  moon.target.updateMatrixWorld();
+  parts.sun = sunlight(root, new THREE.Vector3(-7, 5.2, -1.6), new THREE.Vector3(1, 0, -0.2), 3.0);
   const glowMat = (color) => new THREE.MeshStandardMaterial({ color: '#2a241c', emissive: color, emissiveIntensity: 0, roughness: 0.5 });
   parts.lamps = [];
   const addLamp = (light, glows) => { light.userData.base = light.intensity; light.intensity = 0; parts.lamps.push({ light, glows }); };
@@ -94,14 +84,11 @@ export function buildArchive(scene) {
   }
   const prismSlot = mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.03, 12), M.brass);
   prismSlot.position.y = -0.09;
-  const prism = new THREE.Mesh(new THREE.OctahedronGeometry(0.06), new THREE.MeshPhysicalMaterial({ color: '#e8f4ff', roughness: 0, transmission: 0.9, transparent: true, opacity: 0.8, emissive: '#9fd0ff', emissiveIntensity: 0.6 }));
+  const prism = new THREE.Mesh(new THREE.OctahedronGeometry(0.06), new THREE.MeshPhysicalMaterial({ color: '#e8f4ff', roughness: 0, clearcoat: 1, transparent: true, opacity: 0.85, emissive: '#9fd0ff', emissiveIntensity: 0.6 }));
   prism.position.y = -0.17;
   prism.visible = false;
   const chLight = new THREE.PointLight('#ffcf8f', 11, 9, 2);
   chLight.position.y = -0.05;
-  chLight.castShadow = true;
-  chLight.shadow.mapSize.set(1024, 1024);
-  chLight.shadow.bias = -0.002;
   chand.add(ring, chain, hub, prismSlot, prism, chLight);
   tag(chand, 'chandelier', 'chandelier');
   root.add(chand);
@@ -127,9 +114,8 @@ export function buildArchive(scene) {
     const shade = mesh(new THREE.CylinderGeometry(0.06, 0.1, 0.14, 20, 1, true), glowMat('#ffcf87'), { cast: false });
     shade.material.side = THREE.DoubleSide;
     shade.position.set(0, 0.06, 0.18);
-    const l = new THREE.PointLight('#ffc27a', 5, 7, 2);
-    l.position.set(0, 0.02, 0.26);
-    g.add(plate, arm, shade, l);
+    const l = glowLamp(g, { color: '#ffc27a', max: 5, size: 1.5, pos: [0, -0.05, 0.012] });
+    g.add(plate, arm, shade);
     root.add(g);
     addLamp(l, [shade]);
   });
@@ -185,7 +171,7 @@ export function buildArchive(scene) {
   const mapG = new THREE.Group();
   mapG.position.set(1.4, 1.7, -2.97);
   const mapFrame = mesh(new THREE.BoxGeometry(1.42, 1.02, 0.05), M.wood);
-  const mapMat = std({ map: T.mapTexture(false), roughness: 0.9 });
+  const mapMat = lam({ map: T.mapTexture(false) });
   const mapPlane = mesh(new THREE.PlaneGeometry(1.3, 0.9), mapMat, { cast: false });
   mapPlane.position.z = 0.03;
   const drawer = mesh(new THREE.BoxGeometry(0.5, 0.1, 0.16), M.wood);
@@ -207,7 +193,7 @@ export function buildArchive(scene) {
   pillarL.position.set(0.05, 0.425, -0.67);
   const pillarR = pillarL.clone();
   pillarR.position.z = 0.67;
-  const opening = mesh(new THREE.BoxGeometry(0.06, 0.85, 1.0), std({ color: '#0a0705', roughness: 1 }));
+  const opening = mesh(new THREE.BoxGeometry(0.06, 0.85, 1.0), std({ color: '#2a1d16', roughness: 1 }));
   opening.position.set(0.25, 0.425, 0);
   const hearth = mesh(new THREE.BoxGeometry(0.7, 0.06, 1.6), std({ color: '#3a3430', roughness: 0.9 }));
   hearth.position.set(-0.3, 0.03, 0);
@@ -231,9 +217,6 @@ export function buildArchive(scene) {
   flames.visible = false;
   const fireLight = new THREE.PointLight('#ff9a4a', 0, 6, 2);
   fireLight.position.set(-0.45, 0.5, 0);
-  fireLight.castShadow = true;
-  fireLight.shadow.mapSize.set(512, 512);
-  fireLight.shadow.bias = -0.002;
   const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.035), new THREE.MeshPhysicalMaterial({ color: '#e8f4ff', roughness: 0, emissive: '#bfe3ff', emissiveIntensity: 0.8 }));
   crystal.position.set(-0.32, 0.09, 0.3);
   crystal.visible = false;
@@ -330,7 +313,10 @@ export function buildArchive(scene) {
   sheet.position.set(0, 0.23, 0.12);
   sheet.rotation.x = -0.25;
   tw.add(tBody, platen, sheet);
-  for (let r = 0; r < 3; r++) for (let k = 0; k < 9; k++) { const key = mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.012, 10), std({ color: '#e8dcc0', roughness: 0.6 })); key.position.set(-0.13 + k * 0.032 + r * 0.01, 0.105, -0.07 + r * 0.035); tw.add(key); }
+  const keys = [];
+  for (let r = 0; r < 3; r++) for (let k = 0; k < 9; k++) keys.push(new THREE.CylinderGeometry(0.009, 0.009, 0.012, 10).translate(-0.13 + k * 0.032 + r * 0.01, 0.105, -0.07 + r * 0.035));
+  tw.add(mesh(mergeGeometries(keys), std({ color: '#e8dcc0', roughness: 0.6 }))); // 27 keys, one draw call
+  keys.forEach((g) => g.dispose());
   const lampG = new THREE.Group();
   lampG.position.set(0.36, 0.79, -0.12);
   const lBase = mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.03, 16), M.brass);
@@ -339,9 +325,8 @@ export function buildArchive(scene) {
   const lShade = mesh(new THREE.CylinderGeometry(0.05, 0.11, 0.08, 20, 1, true), new THREE.MeshStandardMaterial({ color: '#1f5a3a', emissive: '#7dffb0', emissiveIntensity: 0, roughness: 0.3, metalness: 0.3, side: THREE.DoubleSide }));
   lShade.position.y = 0.3;
   lShade.rotation.z = 0.3;
-  const lLight = new THREE.PointLight('#ffe2a8', 4, 4, 2);
-  lLight.position.set(0, 0.26, 0);
-  lampG.add(lBase, lStem, lShade, lLight);
+  const lLight = glowLamp(lampG, { color: '#ffe2a8', max: 4, size: 0.8, pos: [0.04, 0.006, 0], rot: [-Math.PI / 2, 0, 0] });
+  lampG.add(lBase, lStem, lShade);
   tdesk.add(dtop, tw, lampG);
   tag(tdesk, 'typewriter', 'typewriter');
   root.add(tdesk);
@@ -361,7 +346,7 @@ export function buildArchive(scene) {
   cross2.rotation.z = Math.PI / 2;
   roundWin.add(sky, rim, cross, cross2);
   root.add(roundWin);
-  root.add(moonbeam(new THREE.Vector3(-2.95, 1.85, -0.9), new THREE.Vector3(-1.45, 0, -0.75), 0.45, 0.7));
+  root.add(moonbeam(new THREE.Vector3(-2.95, 1.85, -0.9), new THREE.Vector3(-1.45, 0, -0.75), 0.45, 0.7, '#fff0c8'));
 
   const scope = new THREE.Group();
   scope.position.set(-2.3, 0, -0.9);
@@ -374,7 +359,7 @@ export function buildArchive(scene) {
   const capEnd = mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.06, 24), M.black);
   capEnd.rotation.z = Math.PI / 2;
   capEnd.position.x = -0.48;
-  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.06, 24), new THREE.MeshPhysicalMaterial({ color: '#bfe3ff', roughness: 0, transmission: 0.8, transparent: true, opacity: 0.6 }));
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.06, 24), new THREE.MeshPhysicalMaterial({ color: '#bfe3ff', roughness: 0, clearcoat: 1, transparent: true, opacity: 0.6 }));
   lens.rotation.y = -Math.PI / 2;
   lens.position.x = -0.512;
   lens.visible = false;
@@ -398,19 +383,19 @@ export function buildArchive(scene) {
   bcBack.position.set(0, 1.25, -0.17);
   bc.add(bcBack);
   const cols = ['#3b2a20', '#2a2f26', '#4a2522', '#26303a', '#3e3424', '#2b2226', '#5a3a1a', '#22313a'];
+  const fill = [];
   [0.1, 0.62, 1.66].forEach((y, row) => {
     let x = -0.7;
     let i = row * 5;
     while (x < 0.66) {
       const bw = 0.04 + ((i * 29) % 5) * 0.009;
       const bh = 0.34 + ((i * 41) % 7) * 0.022;
-      const b = mesh(new THREE.BoxGeometry(bw, bh, 0.24), std({ map: T.spineTexture(cols[i % cols.length]), roughness: 0.7 }));
-      b.position.set(x + bw / 2, y + 0.02 + bh / 2, 0.02);
-      bc.add(b);
+      fill.push({ w: bw, h: bh, x: x + bw / 2, y: y + 0.02 + bh / 2, c: cols[i % cols.length] });
       x += bw + 0.005;
       i++;
     }
   });
+  fillerBooks(bc, fill);
   // the eight titled books at eye level
   const titled = ['#5b1d17', '#2f4d7a', '#b8902e', '#3f6b3a', '#6b3a10', '#4a2a5a', '#2a2a2a', '#7a5a2a'];
   titled.forEach((col, i) => {
@@ -421,16 +406,15 @@ export function buildArchive(scene) {
   bookcasePivot.add(bc);
   tag(bookcasePivot, 'bookcase', 'bookcase');
   root.add(bookcasePivot);
-  const passage = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 2.5), new THREE.MeshBasicMaterial({ color: '#050302' }));
+  const passageMat = new THREE.MeshLambertMaterial({ color: '#2e2016', emissive: '#ffb36b', emissiveIntensity: 0 });
+  const passage = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 2.5), passageMat);
   passage.position.set(-2.995, 1.25, 1.35);
   passage.rotation.y = Math.PI / 2;
-  const passageGlow = new THREE.PointLight('#ffb36b', 0, 4, 2);
-  passageGlow.position.set(-2.7, 1.4, 1.35);
-  root.add(passage, passageGlow);
-  Object.assign(parts, { bookcasePivot, passageGlow });
+  root.add(passage);
+  Object.assign(parts, { bookcasePivot, passageMat });
 
   // pages 7 and 8 (5 and 6 are inside the map drawer and the cabinet)
-  const pageMat = std({ map: T.paperTexture(['~~~~~~~~~~', '~~~~~~~~', '~~~~~~~~~'], { w: 256, h: 340, font: 'italic 34px Georgia, serif' }), roughness: 1, side: THREE.DoubleSide });
+  const pageMat = lam({ map: T.paperTexture(['~~~~~~~~~~', '~~~~~~~~', '~~~~~~~~~'], { w: 256, h: 340, font: 'italic 34px Georgia, serif' }), side: THREE.DoubleSide });
   parts.pages = {};
   [['page7', [2.485, 0.5, -0.62], [0, -Math.PI / 2, 0.15], 'fireplace'], ['page8', [1.62, 0.79, 2.5], [-Math.PI / 2, 0, -0.5], 'typewriter']].forEach(([id, pos, rot, zoom]) => {
     const pg = mesh(new THREE.PlaneGeometry(0.1, 0.13), pageMat, { cast: false });
@@ -451,6 +435,7 @@ export function buildArchive(scene) {
   });
   parts.dust = dustMotes(260, { x: [-2.8, 2.8], y: [0.2, 3.1], z: [-2.8, 2.8] });
   root.add(parts.dust);
+  padPointLights(root);
 
   return { root, parts };
 }

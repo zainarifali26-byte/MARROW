@@ -2,16 +2,24 @@
 // the night sky, the clock dial and the calendar. No image files, so it is all original.
 import * as THREE from 'three';
 
+// Phones paint the room textures at a lower resolution (much faster to load); drawing code keeps
+// its own coordinates because the context is scaled to match.
+let SCALE = 1;
+export function setTextureScale(s) {
+  SCALE = s;
+}
 function canvas(w, h) {
   const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  return [c, c.getContext('2d')];
+  c.width = Math.round(w * SCALE);
+  c.height = Math.round(h * SCALE);
+  const x = c.getContext('2d', { willReadFrequently: true });
+  if (SCALE !== 1) x.scale(SCALE, SCALE);
+  return [c, x];
 }
 function tex(c, repeat) {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
+  t.anisotropy = 8;
   if (repeat) {
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(repeat[0], repeat[1]);
@@ -23,14 +31,16 @@ function rng(seed) {
   let s = seed >>> 0;
   return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
 }
-function grain(ctx, w, h, amount, seed = 1) {
-  const r = rng(seed);
-  const img = ctx.getImageData(0, 0, w, h);
-  for (let i = 0; i < img.data.length; i += 4) {
-    const n = (r() - 0.5) * amount;
-    img.data[i] += n;
-    img.data[i + 1] += n;
-    img.data[i + 2] += n;
+// one shared table of noise, read from a different offset per texture (much faster than a random per pixel)
+const NOISE = (() => { const r = rng(99), a = new Float32Array(1 << 18); for (let i = 0; i < a.length; i++) a[i] = r() - 0.5; return a; })();
+function grain(ctx, _w, _h, amount, seed = 1) {
+  const img = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height);
+  const d = img.data, mask = NOISE.length - 1;
+  for (let i = 0, k = (seed * 7919) & mask; i < d.length; i += 4, k = (k + 1) & mask) {
+    const n = NOISE[k] * amount;
+    d[i] += n;
+    d[i + 1] += n;
+    d[i + 2] += n;
   }
   ctx.putImageData(img, 0, 0);
 }
@@ -79,15 +89,16 @@ export function woodTexture({ base = '#5a3a24', dark = '#3a2415', planks = 6, w 
 
 export function wallpaperTexture() {
   const S = 256;
-  const [c, x] = canvas(S, S);
-  x.fillStyle = '#1f2f2b';
+  const [c, x] = canvas(S * 2, S * 2);
+  x.scale(2, 2);
+  x.fillStyle = '#d9dcc6';
   x.fillRect(0, 0, S, S);
   // damask-like motif, drawn twice (offset) for a half-drop repeat
   const motif = (cx, cy) => {
     x.save();
     x.translate(cx, cy);
-    x.strokeStyle = 'rgba(176,150,96,0.32)';
-    x.fillStyle = 'rgba(176,150,96,0.10)';
+    x.strokeStyle = 'rgba(150,118,62,0.42)';
+    x.fillStyle = 'rgba(176,146,90,0.16)';
     x.lineWidth = 2;
     for (let side of [-1, 1]) {
       x.beginPath();
@@ -111,7 +122,8 @@ export function wallpaperTexture() {
   motif(S, 0);
   motif(0, S);
   motif(S, S);
-  grain(x, S, S, 14, 7);
+  x.setTransform(1, 0, 0, 1, 0, 0);
+  grain(x, S * 2, S * 2, 10, 7);
   return tex(c, [6, 3]);
 }
 
@@ -248,44 +260,37 @@ export function skyTexture() {
   const w = 512, h = 512;
   const [c, x] = canvas(w, h);
   const g = x.createLinearGradient(0, 0, 0, h);
-  g.addColorStop(0, '#060a16');
-  g.addColorStop(1, '#1b2a44');
+  g.addColorStop(0, '#7fb2e0');
+  g.addColorStop(0.55, '#bcd8ee');
+  g.addColorStop(1, '#f6e2c0');
   x.fillStyle = g;
   x.fillRect(0, 0, w, h);
   const r = rng(4);
-  for (let i = 0; i < 160; i++) {
-    x.fillStyle = `rgba(255,255,255,${0.2 + r() * 0.7})`;
-    x.fillRect(r() * w, r() * h * 0.8, 1.2, 1.2);
+  // a pale moon is up in the afternoon sky too
+  x.fillStyle = 'rgba(255,255,255,0.75)';
+  x.beginPath(); x.arc(360, 120, 30, 0, Math.PI * 2); x.fill();
+  x.fillStyle = 'rgba(170,190,215,0.35)';
+  [[350, 112, 7], [370, 128, 5], [356, 134, 4]].forEach(([a, b, rr]) => { x.beginPath(); x.arc(a, b, rr, 0, Math.PI * 2); x.fill(); });
+  // soft white clouds
+  for (let i = 0; i < 7; i++) {
+    const cx = r() * w, cy = 170 + r() * 120, s = 0.7 + r() * 0.8;
+    x.fillStyle = 'rgba(255,255,255,0.85)';
+    for (let k = 0; k < 5; k++) { x.beginPath(); x.ellipse(cx + (k - 2) * 26 * s, cy - Math.sin(k) * 10 * s, 34 * s, 18 * s, 0, 0, Math.PI * 2); x.fill(); }
   }
-  const glow = x.createRadialGradient(340, 150, 10, 340, 150, 140);
-  glow.addColorStop(0, 'rgba(220,230,255,0.55)');
-  glow.addColorStop(1, 'rgba(220,230,255,0)');
-  x.fillStyle = glow;
-  x.fillRect(0, 0, w, h);
-  x.fillStyle = '#e9ecf4';
-  x.beginPath(); x.arc(340, 150, 42, 0, Math.PI * 2); x.fill();
-  x.fillStyle = 'rgba(150,160,185,0.35)';
-  [[328, 140, 9], [352, 162, 6], [336, 170, 5]].forEach(([a, b, rr]) => { x.beginPath(); x.arc(a, b, rr, 0, Math.PI * 2); x.fill(); });
-  // clouds and the silhouette of bare trees
-  x.fillStyle = 'rgba(20,28,44,0.85)';
-  for (let i = 0; i < 6; i++) {
-    x.beginPath();
-    x.ellipse(r() * w, 220 + r() * 80, 90 + r() * 80, 14 + r() * 10, 0, 0, Math.PI * 2);
-    x.fill();
+  // distant hills and a row of trees in summer leaf
+  x.fillStyle = '#9db88c';
+  x.beginPath(); x.moveTo(0, 410);
+  for (let px = 0; px <= w; px += 32) x.lineTo(px, 392 + Math.sin(px * 0.013) * 16);
+  x.lineTo(w, h); x.lineTo(0, h); x.fill();
+  for (let t = 0; t < 9; t++) {
+    const bx = 20 + t * 60 + r() * 24, top = 330 + r() * 40;
+    x.fillStyle = '#5e4630';
+    x.fillRect(bx - 3, top + 30, 6, 440 - top);
+    x.fillStyle = t % 2 ? '#5f8a4e' : '#4f7a42';
+    x.beginPath(); x.ellipse(bx, top + 22, 26, 34, 0, 0, Math.PI * 2); x.fill();
   }
-  x.strokeStyle = '#05070c';
-  x.fillStyle = '#05070c';
-  x.fillRect(0, 430, w, 82);
-  for (let t = 0; t < 7; t++) {
-    const bx = 30 + t * 75 + r() * 30;
-    x.lineWidth = 6;
-    x.beginPath(); x.moveTo(bx, 440); x.lineTo(bx + (r() - 0.5) * 20, 300 + r() * 60); x.stroke();
-    x.lineWidth = 2;
-    for (let b = 0; b < 6; b++) {
-      const by = 330 + r() * 100;
-      x.beginPath(); x.moveTo(bx, by); x.lineTo(bx + (r() - 0.5) * 70, by - 20 - r() * 40); x.stroke();
-    }
-  }
+  x.fillStyle = '#6f9a5a';
+  x.fillRect(0, 446, w, 66);
   return tex(c);
 }
 
@@ -424,23 +429,24 @@ export function rugTexture() {
 export function normalFrom(colorTex, strength = 2.5) {
   const src = colorTex.image;
   const w = src.width, h = src.height;
-  const d = src.getContext('2d').getImageData(0, 0, w, h).data;
+  const d = src.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data;
   const [c, x] = canvas(w, h);
   const out = x.createImageData(w, h);
-  const L = (px, py) => {
-    const i = (((py + h) % h) * w + ((px + w) % w)) * 4;
-    return (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114) / 255;
-  };
+  const o = out.data;
+  const lum = new Float32Array(w * h);
+  for (let i = 0, j = 0; j < lum.length; i += 4, j++) lum[j] = (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114) / 255;
   for (let py = 0; py < h; py++) {
+    const up = ((py + h - 1) % h) * w, row = py * w, down = ((py + 1) % h) * w;
     for (let px = 0; px < w; px++) {
-      const dx = (L(px + 1, py) - L(px - 1, py)) * strength;
-      const dy = (L(px, py + 1) - L(px, py - 1)) * strength;
-      const len = Math.hypot(dx, dy, 1);
-      const i = (py * w + px) * 4;
-      out.data[i] = ((-dx / len) * 0.5 + 0.5) * 255;
-      out.data[i + 1] = ((dy / len) * 0.5 + 0.5) * 255;
-      out.data[i + 2] = ((1 / len) * 0.5 + 0.5) * 255;
-      out.data[i + 3] = 255;
+      const l = px ? px - 1 : w - 1, r = px < w - 1 ? px + 1 : 0;
+      const dx = (lum[row + r] - lum[row + l]) * strength;
+      const dy = (lum[down + px] - lum[up + px]) * strength;
+      const inv = 127.5 / Math.sqrt(dx * dx + dy * dy + 1);
+      const i = (row + px) * 4;
+      o[i] = 127.5 - dx * inv;
+      o[i + 1] = 127.5 + dy * inv;
+      o[i + 2] = 127.5 + inv;
+      o[i + 3] = 255;
     }
   }
   x.putImageData(out, 0, 0);
@@ -448,16 +454,17 @@ export function normalFrom(colorTex, strength = 2.5) {
   t.wrapS = colorTex.wrapS;
   t.wrapT = colorTex.wrapT;
   t.repeat.copy(colorTex.repeat);
-  t.anisotropy = 4;
+  t.anisotropy = 8;
   return t;
 }
 
 export function archiveWallpaperTexture() {
   const S = 256;
-  const [c, x] = canvas(S, S);
-  x.fillStyle = '#3a1518';
+  const [c, x] = canvas(S * 2, S * 2);
+  x.scale(2, 2);
+  x.fillStyle = '#d4a99c';
   x.fillRect(0, 0, S, S);
-  x.strokeStyle = 'rgba(214,170,96,0.30)';
+  x.strokeStyle = 'rgba(132,84,44,0.38)';
   x.lineWidth = 2;
   // pinstripes and small moths
   for (let i = 0; i < S; i += 32) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, S); x.stroke(); }
@@ -468,22 +475,23 @@ export function archiveWallpaperTexture() {
     x.restore();
   };
   moth(16, 64, 0.8); moth(48, 192, 0.8); moth(112, 32, 0.8); moth(144, 160, 0.8); moth(208, 96, 0.8); moth(240, 224, 0.8);
-  grain(x, S, S, 14, 31);
+  x.setTransform(1, 0, 0, 1, 0, 0);
+  grain(x, S * 2, S * 2, 10, 31);
   return tex(c, [6, 3]);
 }
 
 export function brickTexture() {
   const w = 512, h = 512;
   const [c, x] = canvas(w, h);
-  x.fillStyle = '#2a1d17';
+  x.fillStyle = '#b3a493';
   x.fillRect(0, 0, w, h);
   const r = rng(41);
   const bh = 42, bw = 110;
   for (let row = 0; row * bh < h; row++) {
     const off = row % 2 ? bw / 2 : 0;
     for (let col = -1; col * bw < w + bw; col++) {
-      const shade = 70 + r() * 50;
-      x.fillStyle = `rgb(${shade + 40},${shade * 0.55},${shade * 0.42})`;
+      const shade = 120 + r() * 40;
+      x.fillStyle = `rgb(${shade + 22},${shade * 0.74},${shade * 0.62})`;
       x.fillRect(col * bw + off + 4, row * bh + 4, bw - 8, bh - 8);
     }
   }
